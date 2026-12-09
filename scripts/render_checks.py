@@ -7,7 +7,8 @@
 用法：
   python scripts/render_checks.py --out-dir docs/checks
 
-退出码：0 = 全部图片生成成功；1 = 有图片失败。
+退出码：0 = 全部图片生成成功，或缺少可选依赖 playwright/chromium 时跳过（打印 SKIP 行）；
+        1 = 有图片失败，或缺少演练摘要 / AC 状态日志。
 """
 from __future__ import annotations
 
@@ -205,10 +206,37 @@ def shoot(page, html_text: str, out_path: str) -> None:
     page.screenshot(path=out_path, full_page=True)
 
 
+def _skip(reason: str) -> int:
+    """缺可选依赖时优雅跳过：不抛异常、返回 0。"""
+    print("SKIP: {0}".format(reason))
+    return 0
+
+
+def load_playwright():
+    """导入 Playwright；未安装时返回 None。"""
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:  # noqa: BLE001
+        return None
+    return sync_playwright
+
+
+def launch_browser(pw):
+    """启动 Chromium；浏览器内核未安装时返回 None。"""
+    try:
+        return pw.chromium.launch()
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="渲染检查汇总 PNG")
     parser.add_argument("--out-dir", default=os.path.join(REPO_ROOT, "docs", "checks"))
     args = parser.parse_args(argv)
+
+    sync_playwright = load_playwright()
+    if sync_playwright is None:
+        return _skip("playwright/chromium 未安装，跳过 PNG 渲染；仓库已提交 docs/checks/*.png")
 
     os.makedirs(args.out_dir, exist_ok=True)
     drill_path = os.path.join(REPO_ROOT, "docs", "checks", "redis-drill.json")
@@ -222,8 +250,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("缺少 AC 状态日志 docs/checks/ac-states.log")
         return 1
 
-    from playwright.sync_api import sync_playwright
-
     targets = [
         ("redis-drill-summary.png", render_drill_html(drill, log_lines)),
         ("ac-states-summary.png", render_ac_html(ac_states)),
@@ -232,7 +258,9 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     failed = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        browser = launch_browser(pw)
+        if browser is None:
+            return _skip("playwright/chromium 未安装，跳过 PNG 渲染；仓库已提交 docs/checks/*.png")
         page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=2)
         for name, html_text in targets:
             out_path = os.path.join(args.out_dir, name)

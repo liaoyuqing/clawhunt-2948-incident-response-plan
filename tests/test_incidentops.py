@@ -400,3 +400,44 @@ def test_drill_json_artifact_is_valid():
     assert payload["result"] == "PASS"
     assert payload["assertion_failed"] == 0
     assert payload["degrade_effective_ms"] > 0
+
+
+# ── 出图脚本：缺可选依赖时必须优雅跳过（返回 0，不抛异常） ──────────
+
+from render_checks import main as render_checks_main  # noqa: E402
+
+
+def test_render_checks_skips_without_playwright(monkeypatch, capsys, tmp_path):
+    """playwright 未安装：打印 SKIP 行并返回 0，不抛异常。"""
+    monkeypatch.setattr("render_checks.load_playwright", lambda: None)
+    code = render_checks_main(["--out-dir", str(tmp_path / "out")])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "SKIP" in out
+    assert "playwright" in out
+    assert list((tmp_path / "out").glob("*.png")) == []
+
+
+def test_render_checks_skips_without_chromium(monkeypatch, capsys, tmp_path):
+    """playwright 在但浏览器内核未安装：同样打印 SKIP 并返回 0。"""
+
+    class _FakeChrome:
+        @staticmethod
+        def launch():
+            raise RuntimeError("Executable doesn't exist: chromium")
+
+    class _FakePW:
+        chromium = _FakeChrome()
+
+    class _Ctx:
+        def __enter__(self):
+            return _FakePW()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr("render_checks.load_playwright", lambda: (lambda: _Ctx()))
+    code = render_checks_main(["--out-dir", str(tmp_path / "out2")])
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "SKIP" in out

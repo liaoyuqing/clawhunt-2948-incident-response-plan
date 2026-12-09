@@ -35,19 +35,22 @@ tests/
 
 ## 依赖与运行环境
 
-| 项 | 说明 |
-| --- | --- |
-| Python | 3.11 及以上 |
-| 必需第三方库 | 无（标准库即可完成演练与渲染） |
-| 可选第三方库 | `pytest`（跑测试）、`playwright`（生成 PNG 汇总图）、`Pillow`（备用绘图） |
-| 非依赖 | 不需要数据库、Redis 实例、外部账号、密钥或网络访问 |
+命令按依赖分成三组，**照第一组跑就能完成全部验收复现**；第二组只用于重新生成图片，可以跳过。
 
-安装可选依赖（仅在需要跑测试与出图时）：
+| 组 | 依赖 | 对应命令 |
+| --- | --- | --- |
+| 必装 | Python 3.11+ 与标准库；零运行时第三方库。跑测试需 `pytest`（8.4.2 已钉在 `requirements.txt`） | 跑测试、Redis 演练、AC 状态日志、文档渲染、仓库自检 |
+| 需要 playwright（仅重渲染图片，可跳过） | `playwright` 与 chromium 内核 | `scripts/render_checks.py` |
+| 可选 | Docker、数据库与 Redis 实例 | 本单不需要；桩演练不依赖任何外部实例 |
 
 ```bash
-pip install pytest playwright
-python -m playwright install chromium
+pip install -r requirements.txt                  # 必装组：pytest
+pip install playwright && python -m playwright install chromium   # 仅需要重渲染图片时
 ```
+
+三张 PNG（见交付物清单）**已随仓库提交**，复现 AC 不要求重渲染；`render_checks.py` 在缺
+playwright 或 chromium 时打印 `SKIP: playwright/chromium 未安装，跳过 PNG 渲染；仓库已提交 docs/checks/*.png`
+并返回退出码 0（有依赖时照旧渲染三张图并返回 0）。
 
 ## 运行与测试
 
@@ -57,7 +60,7 @@ python -m playwright install chromium
 python -m pytest tests -q
 ```
 
-预期输出：`59 passed`，退出码 0。
+预期输出：`61 passed`，退出码 0。
 
 ### 2. 跑 Redis 不可用场景的本地演练（AC4）
 
@@ -102,14 +105,19 @@ python -m incidentops.cli render --out docs/runbooks/incident-response-plan.md
 python scripts/render_docs.py
 ```
 
-### 6. 生成 PNG 汇总图（需要 playwright）
+### 6. 重新生成 PNG 汇总图（需要 playwright；可跳过，属第二组命令）
 
 ```bash
 python scripts/render_checks.py --out-dir docs/checks
 ```
 
 产物：`docs/checks/redis-drill-summary.png`、`docs/checks/ac-states-summary.png`、
-`docs/checks/degradation-matrix.png`。图片内容全部来自实际运行结果。
+`docs/checks/degradation-matrix.png`。图片内容全部来自实际运行结果，且三张图**已随仓库提交**，
+不需要重渲染即可看到。
+
+未安装 playwright 或 chromium 时脚本不会报错，而是打印
+`SKIP: playwright/chromium 未安装，跳过 PNG 渲染；仓库已提交 docs/checks/*.png` 并返回退出码 0
+（两条对应测试用例覆盖：导入失败、浏览器内核缺失）。
 
 ### 7. 降级判定命令行
 

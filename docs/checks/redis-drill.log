@@ -1,11 +1,11 @@
 # Redis 不可用场景 · 本地演练记录
 # 字段: ASSERT|断言名|expected=期望值|actual=实测值|PASS/FAIL
 # 阶段耗时字段: STAGE|阶段名|毫秒
-STAGE|stub_start|0.754 ms
-STAGE|kill_redis|0.197 ms
-STAGE|probe_refused|1007.459 ms
-STAGE|degrade_effective|0.016 ms
-STAGE|redis_restart|0.668 ms
+STAGE|stub_start|0.759 ms
+STAGE|kill_redis|0.241 ms
+STAGE|probe_refused|1015.354 ms
+STAGE|degrade_effective|0.012 ms
+STAGE|redis_restart|0.776 ms
 ASSERT|阶段一 Redis 健康探针（桩可用）|expected=available=True|actual=available=True|PASS
 ASSERT|阶段一 桩读写路径（SET/GET）|expected=写入成功且读回 V42|actual=set=+OK get=$3
 V42|PASS
@@ -19,7 +19,7 @@ ASSERT|阶段三 主流程不受影响：活动报名与签到|expected=数据�
 ASSERT|阶段三 主流程不受影响：商机流转与跟进|expected=数据库直读可用且记录数大于 0|actual=直读记录数=1|PASS
 ASSERT|阶段三 主流程不受影响：SOP 工作台执行|expected=数据库直读可用且记录数大于 0|actual=直读记录数=1|PASS
 ASSERT|阶段三 主流程不受影响：知识库检索|expected=数据库直读可用且记录数大于 0|actual=直读记录数=1|PASS
-ASSERT|阶段三 降级生效耗时|expected=< 30000 毫秒（单组件 RTO 30 分钟内完成降级）|actual=0.016 毫秒|PASS
+ASSERT|阶段三 降级生效耗时|expected=< 30000 毫秒（单组件 RTO 30 分钟内完成降级）|actual=0.012 毫秒|PASS
 ASSERT|阶段四 Redis 恢复后健康探针|expected=available=True|actual=available=True|PASS
 ASSERT|阶段四 回切缓存后状态|expected=mode=normal, degraded=False|actual=mode=normal, degraded=False|PASS
-SUMMARY|assertions=15|passed=15|failed=0|degrade_effective_ms=0.016
+SUMMARY|assertions=15|passed=15|failed=0|degrade_effective_ms=0.012
