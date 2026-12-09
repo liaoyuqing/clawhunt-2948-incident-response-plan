@@ -1,10 +1,10 @@
 # Redis 不可用场景 · 本地演练记录
 # 字段: ASSERT|断言名|expected=期望值|actual=实测值|PASS/FAIL
 # 阶段耗时字段: STAGE|阶段名|毫秒
-STAGE|stub_start|1.737 ms
-STAGE|kill_redis|0.279 ms
+STAGE|stub_start|2.992 ms
+STAGE|kill_redis|0.158 ms
 STAGE|degrade_effective|0.012 ms
-STAGE|redis_restart|0.593 ms
+STAGE|redis_restart|0.647 ms
 ASSERT|阶段一 Redis 健康探针（桩可用）|expected=available=True|actual=available=True|PASS
 ASSERT|阶段一 桩读写路径（SET/GET）|expected=写入成功且读回 V42|actual=set=+OK get=$3
 V42|PASS

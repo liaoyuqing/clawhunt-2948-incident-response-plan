@@ -1,0 +1,50 @@
+PS> curl.exe -s --retry 4 --retry-all-errors -o NUL -w "%{http_code}" <URL>   （不带任何 Authorization / token / cookie）
+
+--- 仓库首页与打包 ---
+200  仓库首页  https://github.com/liaoyuqing/clawhunt-2948-incident-response-plan
+200  仓库打包  https://codeload.github.com/liaoyuqing/clawhunt-2948-incident-response-plan/tar.gz/refs/heads/main
+
+--- 仓库内 43 个文件（raw，逐个匿名 GET）---
+200  .gitignore
+200  docs/checks/ac-states-summary.png
+200  docs/checks/ac-states.log
+200  docs/checks/degradation-matrix.png
+200  docs/checks/evidence/ac-states-run.log
+200  docs/checks/evidence/anon-access.log
+200  docs/checks/evidence/pytest-verbose-r2.log
+200  docs/checks/evidence/pytest.log
+200  docs/checks/evidence/r2-checks.log
+200  docs/checks/evidence/redis-drill-run.log
+200  docs/checks/evidence/render-checks.log
+200  docs/checks/evidence/verify-repo.log
+200  docs/checks/redis-drill-summary.png
+200  docs/checks/redis-drill.json
+200  docs/checks/redis-drill.log
+200  docs/runbooks/degradation-strategy.md
+200  docs/runbooks/incident-log-table.md
+200  docs/runbooks/incident-response-plan.md
+200  docs/runbooks/notification-templates.md
+200  docs/runbooks/redis-unavailable-drill.md
+200  docs/runbooks/rto-rpo-targets.md
+200  incidentops/checklist.py
+200  incidentops/cli.py
+200  incidentops/degradation.py
+200  incidentops/loopback.py
+200  incidentops/models.py
+200  incidentops/notify.py
+200  incidentops/probes.py
+200  incidentops/recovery.py
+200  incidentops/render.py
+200  incidentops/rto.py
+200  incidentops/scenarios.py
+200  incidentops/__init__.py
+200  pytest.ini
+200  README.md
+200  requirements.txt
+200  scripts/build_ac_states.py
+200  scripts/redis_drill.py
+200  scripts/render_checks.py
+200  scripts/render_docs.py
+200  scripts/verify_repo.py
+200  scripts/verify_solution_citations.py
+200  tests/test_incidentops.py
