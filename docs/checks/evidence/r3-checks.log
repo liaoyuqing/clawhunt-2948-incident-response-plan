@@ -6,8 +6,8 @@ PS> python scripts/redis_drill.py --log docs/checks/redis-drill.log --json docs/
 断言总数    : 15
 通过        : 15
 失败        : 0
-降级生效耗时: 0.012 毫秒
-演练总耗时  : 1095.232 毫秒
+降级生效耗时: 0.010 毫秒
+演练总耗时  : 1059.836 毫秒
 日志已写出: docs/checks/redis-drill.log
 摘要已写出: docs/checks/redis-drill.json
 演练结论: 全部断言通过，降级生效
@@ -17,7 +17,7 @@ PS> python scripts/build_ac_states.py --out docs/checks/ac-states.log
 AC4 限流开启断言 | 期望: RATE_LIMIT_ENABLED=1 | 实测: RATE_LIMIT_ENABLED=1 | PASS
 AC4 主流程直读断言 | 期望: 会员档案/活动报名/商机流转/SOP/知识库 5 条主流程可直读 | 实测: 5 条主流程直读记录数均大于 0 | PASS
 AC4 Redis 恢复回切 | 期望: 探针恢复且回切后 mode=normal | 实测: 探针 available=True，回切后 mode=normal 且 degraded=False | PASS
-AC4 演练总耗时 | 期望: 有实测值 | 实测: 1095.232 毫秒 | PASS
+AC4 演练总耗时 | 期望: 有实测值 | 实测: 1059.836 毫秒 | PASS
 状态项总数: 23
 通过      : 23
 失败      : 0
@@ -26,7 +26,7 @@ EXIT=0
 
 PS> python scripts/verify_repo.py --root <仓库顶层绝对路径>
 扫描根: <仓库顶层>
-文件数: 40
+文件数: 41
 仓库顶层校验: OK
 风险项: 无
 EXIT=0

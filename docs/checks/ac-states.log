@@ -17,10 +17,10 @@ AC3|Redis 降级|关闭缓存、数据库直读、开启限流|降级动作三�
 AC3|不受影响主流程已写明|每条降级策略 ≥ 3 条主流程|3 条策略分别写明 4/4/5 条主流程|docs/runbooks/incident-response-plan.md|PASS
 AC4|Redis 不可用演练|真演练，输出降级生效断言与耗时|本地桩下线后探针判定 available=False，降级状态 mode=unavailable 且 degraded=True|docs/checks/redis-drill.log|PASS
 AC4|降级生效断言数|全部断言通过|15 条通过 / 0 条失败|docs/checks/redis-drill.json|PASS
-AC4|降级生效耗时|有实测值且在单组件 30 分钟时限内|0.012 毫秒|docs/checks/redis-drill.log|PASS
+AC4|降级生效耗时|有实测值且在单组件 30 分钟时限内|0.010 毫秒|docs/checks/redis-drill.log|PASS
 AC4|缓存关闭断言|CACHE_ENABLED=0|CACHE_ENABLED=0|docs/checks/redis-drill.log|PASS
 AC4|限流开启断言|RATE_LIMIT_ENABLED=1|RATE_LIMIT_ENABLED=1|docs/checks/redis-drill.log|PASS
 AC4|主流程直读断言|会员档案/活动报名/商机流转/SOP/知识库 5 条主流程可直读|5 条主流程直读记录数均大于 0|docs/checks/redis-drill.log|PASS
 AC4|Redis 恢复回切|探针恢复且回切后 mode=normal|探针 available=True，回切后 mode=normal 且 degraded=False|docs/checks/redis-drill.log|PASS
-AC4|演练总耗时|有实测值|1045.557 毫秒|docs/checks/redis-drill.json|PASS
+AC4|演练总耗时|有实测值|1059.836 毫秒|docs/checks/redis-drill.json|PASS
 SUMMARY|状态项总数=23|通过=23|失败=0
