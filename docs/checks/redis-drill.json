@@ -77,7 +77,7 @@
     {
       "assertion": "阶段三 降级生效耗时",
       "expected": "< 30000 毫秒（单组件 RTO 30 分钟内完成降级）",
-      "actual": "0.023 毫秒",
+      "actual": "0.012 毫秒",
       "result": "PASS"
     },
     {
@@ -96,24 +96,24 @@
   "assertion_total": 15,
   "assertion_passed": 15,
   "assertion_failed": 0,
-  "degrade_effective_ms": 0.023300002794712782,
-  "total_ms": 1082.3276999981317,
+  "degrade_effective_ms": 0.011699998140102252,
+  "total_ms": 1068.857800000842,
   "stages": [
     {
       "name": "stub_start",
-      "elapsed_ms": 2.2653999985777773
+      "elapsed_ms": 2.091199999995297
     },
     {
       "name": "kill_redis",
-      "elapsed_ms": 0.15029999849502929
+      "elapsed_ms": 0.21500000002561137
     },
     {
       "name": "degrade_effective",
-      "elapsed_ms": 0.023300002794712782
+      "elapsed_ms": 0.011699998140102252
     },
     {
       "name": "redis_restart",
-      "elapsed_ms": 0.7399000023724511
+      "elapsed_ms": 0.7057000002532732
     }
   ],
   "result": "PASS"
