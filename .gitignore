@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# 本地产物
+var/
+*.sqlite3
+*.log.tmp
+
+# 演练临时目录
+incidentops-drill-*/

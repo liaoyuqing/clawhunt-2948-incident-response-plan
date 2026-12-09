@@ -1,0 +1,120 @@
+{
+  "scenario": "S4",
+  "dependency": "redis",
+  "assertions": [
+    {
+      "assertion": "阶段一 Redis 健康探针（桩可用）",
+      "expected": "available=True",
+      "actual": "available=True",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段一 桩读写路径（SET/GET）",
+      "expected": "写入成功且读回 V42",
+      "actual": "set=+OK get=$3\r\nV42",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段二 Redis 健康探针（桩已下线）",
+      "expected": "available=False",
+      "actual": "available=False",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 降级状态判定",
+      "expected": "mode=unavailable, degraded=True",
+      "actual": "mode=unavailable, degraded=True",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 缓存开关关闭（改为数据库直读）",
+      "expected": "CACHE_ENABLED=0",
+      "actual": "CACHE_ENABLED=0",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 限流开关开启（保护数据库）",
+      "expected": "RATE_LIMIT_ENABLED=1",
+      "actual": "RATE_LIMIT_ENABLED=1",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 降级动作来自策略矩阵",
+      "expected": "action=关闭缓存读写，改为数据库直读，并开启限流（保护数据库）",
+      "actual": "action=关闭缓存读写，改为数据库直读，并开启限流（保护数据库）",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 主流程不受影响：会员档案维护",
+      "expected": "数据库直读可用且记录数大于 0",
+      "actual": "直读记录数=2",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 主流程不受影响：活动报名与签到",
+      "expected": "数据库直读可用且记录数大于 0",
+      "actual": "直读记录数=1",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 主流程不受影响：商机流转与跟进",
+      "expected": "数据库直读可用且记录数大于 0",
+      "actual": "直读记录数=1",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 主流程不受影响：SOP 工作台执行",
+      "expected": "数据库直读可用且记录数大于 0",
+      "actual": "直读记录数=1",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 主流程不受影响：知识库检索",
+      "expected": "数据库直读可用且记录数大于 0",
+      "actual": "直读记录数=1",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段三 降级生效耗时",
+      "expected": "< 30000 毫秒（单组件 RTO 30 分钟内完成降级）",
+      "actual": "0.023 毫秒",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段四 Redis 恢复后健康探针",
+      "expected": "available=True",
+      "actual": "available=True",
+      "result": "PASS"
+    },
+    {
+      "assertion": "阶段四 回切缓存后状态",
+      "expected": "mode=normal, degraded=False",
+      "actual": "mode=normal, degraded=False",
+      "result": "PASS"
+    }
+  ],
+  "assertion_total": 15,
+  "assertion_passed": 15,
+  "assertion_failed": 0,
+  "degrade_effective_ms": 0.023300002794712782,
+  "total_ms": 1082.3276999981317,
+  "stages": [
+    {
+      "name": "stub_start",
+      "elapsed_ms": 2.2653999985777773
+    },
+    {
+      "name": "kill_redis",
+      "elapsed_ms": 0.15029999849502929
+    },
+    {
+      "name": "degrade_effective",
+      "elapsed_ms": 0.023300002794712782
+    },
+    {
+      "name": "redis_restart",
+      "elapsed_ms": 0.7399000023724511
+    }
+  ],
+  "result": "PASS"
+}

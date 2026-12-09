@@ -1,0 +1,10 @@
+# 运行时必需依赖：无。
+# 预案、降级判定、演练脚本只用 Python 3.11+ 标准库。
+#
+# 以下为可选依赖，仅在跑测试与生成 PNG 汇总图时需要：
+
+# 测试
+pytest>=8.0
+
+# 生成 PNG 汇总图（还需执行 python -m playwright install chromium）
+playwright>=1.40

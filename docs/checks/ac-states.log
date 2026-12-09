@@ -1,0 +1,26 @@
+# 服务中断应急预案 · AC 逐条状态（机器可读）
+# 字段: AC|状态项|期望值|实测值|证据文件|结果
+AC1|场景数量与六段结构齐全|5 个场景各含判定标准/启动角色/前15分钟动作/恢复步骤/通报模板/恢复判据六段|5 个场景 × 六段齐全，判定 4 条/角色 4 个/前15分钟动作 7 条/恢复步骤 6 步/通报模板 6 条|docs/runbooks/incident-response-plan.md|PASS
+AC1|判定标准条数|每个场景 ≥ 3 条|每个场景 4 条|docs/runbooks/incident-response-plan.md|PASS
+AC1|启动角色数|每个场景 ≥ 3 个|每个场景 4 个|docs/runbooks/incident-response-plan.md|PASS
+AC1|前 15 分钟动作覆盖时间窗|0-3/3-8/8-15 三窗全覆盖|5 个场景均覆盖三窗|docs/runbooks/incident-response-plan.md|PASS
+AC1|恢复步骤命令级|每步有命令与预期结果|每场景 6 步，全部含命令与预期结果|docs/runbooks/incident-response-plan.md|PASS
+AC1|通报模板|对内与对外各 ≥ 3 条|每场景对内 3 条 + 对外 3 条|docs/runbooks/incident-response-plan.md|PASS
+AC1|恢复判据|冒烟全通过 + 5xx < 1% + 持续 15 分钟|5 个场景判据阈值一致（5xx < 1.0% / 持续 15 分钟）|docs/runbooks/incident-response-plan.md|PASS
+AC2|整站 RTO|2 小时（120 分钟）|120 分钟|docs/runbooks/incident-response-plan.md|PASS
+AC2|单组件 RTO|30 分钟|30 分钟|docs/runbooks/incident-response-plan.md|PASS
+AC2|RPO|不超过 15 分钟|15 分钟|docs/runbooks/incident-response-plan.md|PASS
+AC2|场景 RTO 归属|整站场景 120 分钟，单组件场景 30 分钟|S1 整站 120 分钟、S2 单组件 30 分钟、S3 单组件 30 分钟、S4 单组件 30 分钟、S5 单组件 30 分钟|docs/runbooks/incident-response-plan.md|PASS
+AC3|AI 工具降级|隐藏入口并提示暂不可用，不影响会员档案与活动报名|降级动作含隐藏入口与暂不可用提示，受影响 3 项，不受影响主流程 4 项|docs/checks/degradation-matrix.png|PASS
+AC3|短信通道降级|延后非关键通知并启用备用验证方式|降级动作含延后与备用验证，受影响 3 项，不受影响主流程 4 项|docs/checks/degradation-matrix.png|PASS
+AC3|Redis 降级|关闭缓存、数据库直读、开启限流|降级动作三项齐全，开关 CACHE_ENABLED=0 + RATE_LIMIT_ENABLED=1，不受影响主流程 5 项|docs/checks/degradation-matrix.png|PASS
+AC3|不受影响主流程已写明|每条降级策略 ≥ 3 条主流程|3 条策略分别写明 4/4/5 条主流程|docs/runbooks/incident-response-plan.md|PASS
+AC4|Redis 不可用演练|真演练，输出降级生效断言与耗时|本地桩下线后探针判定 available=False，降级状态 mode=unavailable 且 degraded=True|docs/checks/redis-drill.log|PASS
+AC4|降级生效断言数|全部断言通过|15 条通过 / 0 条失败|docs/checks/redis-drill.json|PASS
+AC4|降级生效耗时|有实测值且在单组件 30 分钟时限内|0.023 毫秒|docs/checks/redis-drill.log|PASS
+AC4|缓存关闭断言|CACHE_ENABLED=0|CACHE_ENABLED=0|docs/checks/redis-drill.log|PASS
+AC4|限流开启断言|RATE_LIMIT_ENABLED=1|RATE_LIMIT_ENABLED=1|docs/checks/redis-drill.log|PASS
+AC4|主流程直读断言|会员档案/活动报名/商机流转/SOP/知识库 5 条主流程可直读|5 条主流程直读记录数均大于 0|docs/checks/redis-drill.log|PASS
+AC4|Redis 恢复回切|探针恢复且回切后 mode=normal|探针 available=True，回切后 mode=normal 且 degraded=False|docs/checks/redis-drill.log|PASS
+AC4|演练总耗时|有实测值|1082.328 毫秒|docs/checks/redis-drill.json|PASS
+SUMMARY|状态项总数=23|通过=23|失败=0
