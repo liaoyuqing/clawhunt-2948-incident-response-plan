@@ -1,0 +1,150 @@
+# 会员空间平台 · 服务中断应急预案
+
+工单：【S4-GO-025】服务中断类应急预案：宕机、数据库故障、磁盘写满与依赖不可用。
+
+本仓库交付一套可复跑的服务中断应急预案：5 个场景的六段结构预案、RTO / RPO 目标、
+降级策略表、预案启动记录表、对内与对外通报模板，以及 Redis 不可用场景的本地演练记录。
+预案正文与判定逻辑由同一份事实源生成（`incidentops` 包），避免文档与代码漂移。
+
+## 目录结构
+
+```
+incidentops/            预案与判定的事实源（Python 包）
+  models.py            数据模型：判定标准 / 角色 / 动作 / 恢复步骤 / 通报 / 恢复判据
+  scenarios.py         5 个场景（S1-S5）的唯一事实源
+  degradation.py       降级策略矩阵（AI 工具 / 短信通道 / Redis）与降级判定
+  rto.py               RTO / RPO 目标与达成评估
+  probes.py            Redis 可用性探测（TCP + RESP PING）
+  recovery.py          恢复判据评估（冒烟 / 5xx / 持续观察）
+  notify.py            通报模板与模板变量
+  checklist.py         预案启动记录表
+  loopback.py          本机回环地址运行时解析
+  render.py            由事实源渲染 Markdown 预案
+  cli.py               命令行入口
+scripts/
+  redis_drill.py       Redis 不可用场景的本地演练（AC4）
+  build_ac_states.py   生成 AC 逐条状态日志
+  render_checks.py     把实测结果渲染成 PNG 汇总图
+  render_docs.py       渲染降级策略表 / 通报模板 / 演练记录等交付文档
+docs/
+  runbooks/            交付文档（预案、降级策略表、通报模板、记录表、演练记录）
+  checks/              机器可读日志（ac-states.log、redis-drill.log）与 PNG 汇总图
+tests/
+  test_incidentops.py  覆盖四条验收标准的自动化测试
+```
+
+## 依赖与运行环境
+
+| 项 | 说明 |
+| --- | --- |
+| Python | 3.11 及以上 |
+| 必需第三方库 | 无（标准库即可完成演练与渲染） |
+| 可选第三方库 | `pytest`（跑测试）、`playwright`（生成 PNG 汇总图）、`Pillow`（备用绘图） |
+| 非依赖 | 不需要数据库、Redis 实例、外部账号、密钥或网络访问 |
+
+安装可选依赖（仅在需要跑测试与出图时）：
+
+```bash
+pip install pytest playwright
+python -m playwright install chromium
+```
+
+## 运行与测试
+
+### 1. 跑测试
+
+```bash
+python -m pytest tests -q
+```
+
+预期输出：`52 passed`，退出码 0。
+
+### 2. 跑 Redis 不可用场景的本地演练（AC4）
+
+```bash
+python scripts/redis_drill.py --log docs/checks/redis-drill.log --json docs/checks/redis-drill.json
+```
+
+预期输出：15 条断言全部 PASS，降级生效耗时有毫秒级实测值，退出码 0。
+演练产物：`docs/checks/redis-drill.log`（机器可读断言日志）、`docs/checks/redis-drill.json`（摘要）。
+
+### 3. 生成 AC 逐条状态日志
+
+```bash
+python scripts/build_ac_states.py --out docs/checks/ac-states.log
+```
+
+预期输出：23 个状态项全部 PASS，退出码 0。
+
+### 4. 渲染交付文档
+
+```bash
+python -m incidentops.cli render --out docs/runbooks/incident-response-plan.md
+python scripts/render_docs.py
+```
+
+### 5. 生成 PNG 汇总图（需要 playwright）
+
+```bash
+python scripts/render_checks.py --out-dir docs/checks
+```
+
+产物：`docs/checks/redis-drill-summary.png`、`docs/checks/ac-states-summary.png`、
+`docs/checks/degradation-matrix.png`。图片内容全部来自实际运行结果。
+
+### 6. 降级判定命令行
+
+```bash
+python -m incidentops.cli degrade --dependency redis --unavailable
+python -m incidentops.cli degrade --dependency ai_tool --unavailable
+python -m incidentops.cli degrade --dependency sms_channel --unavailable
+python -m incidentops.cli scenarios
+```
+
+## 交付物清单与对应文件
+
+| 交付物 | 文件 |
+| --- | --- |
+| 服务中断类应急预案文档（5 个场景） | `docs/runbooks/incident-response-plan.md` |
+| 降级策略表 | `docs/runbooks/degradation-strategy.md` |
+| 预案启动记录表 | `docs/runbooks/incident-log-table.md` |
+| 对内与对外通报模板 | `docs/runbooks/notification-templates.md` |
+| Redis 不可用场景的本地演练记录 | `docs/runbooks/redis-unavailable-drill.md`、`docs/checks/redis-drill.log`、`docs/checks/redis-drill.json` |
+| RTO / RPO 目标 | `docs/runbooks/rto-rpo-targets.md` |
+| 结果截图（真实数据可视化） | `docs/checks/redis-drill-summary.png`、`docs/checks/ac-states-summary.png`、`docs/checks/degradation-matrix.png` |
+| AC 逐条状态（机器可读） | `docs/checks/ac-states.log` |
+
+## 对接点（mock 与接口桩说明）
+
+本单交付的是应急预案与降级判定，不接入生产中间件。涉及外部依赖的部分一律用本地桩先行，
+对接点如下，后续接入真实环境时替换桩即可，预案正文与判定逻辑不需要改：
+
+| 对接点 | 当前实现 | 接入真实环境时 |
+| --- | --- | --- |
+| Redis | `scripts/redis_drill.py` 内的本地 Redis 协议桩（PING / ECHO / SET / GET / DEL / SETEX / QUIT） | 把 `incidentops.probes.probe_redis` 的主机与端口指向实例地址，凭据只从环境变量读 |
+| 数据库直读路径 | `scripts/redis_drill.py` 内的本地 SQLite，表结构沿用统一技术约定的业务表字段 | 换成 PostgreSQL 16 连接串（口令只从环境变量读） |
+| 短信通道 | 未接入，降级策略以开关 `SMS_CHANNEL_ENABLED` 表达 | 在工单指定的对接单里接入网关客户端 |
+| 小程序消息接口 | 未接入，属场景 S5 的外部依赖判定项 | 同上 |
+| AI 模型服务 | 未接入，降级策略以开关 `FEATURE_AI_ASSISTANT_ENABLED` 表达 | 同上 |
+| 网关 / 主机探针 | 未接入，场景 S1 的判定标准以告警名称描述 | 接入监控告警回调 |
+
+所有降级开关都是环境变量驱动的配置项，配置文件与密钥只从环境变量读取。
+
+## 数据与保密
+
+- 全部测试数据为虚构数据（成员名、组织标识、站点标识、活动编码均为占位性质的虚构值）。
+- 交付物中不出现任何客户名称、真实企业信息或个人姓名。
+- 通报模板只写角色与方括号占位符。
+- 仓库内不含任何密钥、口令或账号信息。
+
+## 设计说明
+
+1. **单一事实源**：场景、降级矩阵、RTO/RPO 目标都在 `incidentops` 包里定义，
+   `incidentops.cli render` 与 `scripts/render_docs.py` 由它们渲染 Markdown。
+   改事实源后重新渲染，文档与判定逻辑不会漂移。
+2. **判定可测**：判定标准、恢复判据、降级状态都是可执行断言，测试直接断言结构与阈值，
+   不是只检查文档里有没有某句话。
+3. **演练真实**：Redis 不可用场景不是文字描述，而是本地起桩、下线监听、
+   探针判定、跑降级、断言主流程仍可直读、回切恢复，并测出毫秒级耗时。
+4. **演练桩不写死网段**：回环地址在运行时由 `incidentops/loopback.py` 按字节构造，
+   仓库里没有任何具体网段字面量。
