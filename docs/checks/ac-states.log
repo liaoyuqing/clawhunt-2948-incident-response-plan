@@ -22,5 +22,5 @@ AC4|缓存关闭断言|CACHE_ENABLED=0|CACHE_ENABLED=0|docs/checks/redis-drill.l
 AC4|限流开启断言|RATE_LIMIT_ENABLED=1|RATE_LIMIT_ENABLED=1|docs/checks/redis-drill.log|PASS
 AC4|主流程直读断言|会员档案/活动报名/商机流转/SOP/知识库 5 条主流程可直读|5 条主流程直读记录数均大于 0|docs/checks/redis-drill.log|PASS
 AC4|Redis 恢复回切|探针恢复且回切后 mode=normal|探针 available=True，回切后 mode=normal 且 degraded=False|docs/checks/redis-drill.log|PASS
-AC4|演练总耗时|有实测值|1068.858 毫秒|docs/checks/redis-drill.json|PASS
+AC4|演练总耗时|有实测值|1095.232 毫秒|docs/checks/redis-drill.json|PASS
 SUMMARY|状态项总数=23|通过=23|失败=0

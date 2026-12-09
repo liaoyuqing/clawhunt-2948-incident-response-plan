@@ -96,24 +96,24 @@
   "assertion_total": 15,
   "assertion_passed": 15,
   "assertion_failed": 0,
-  "degrade_effective_ms": 0.011699998140102252,
-  "total_ms": 1068.857800000842,
+  "degrade_effective_ms": 0.01179999890155159,
+  "total_ms": 1095.2321999975538,
   "stages": [
     {
       "name": "stub_start",
-      "elapsed_ms": 2.091199999995297
+      "elapsed_ms": 1.7369999986840412
     },
     {
       "name": "kill_redis",
-      "elapsed_ms": 0.21500000002561137
+      "elapsed_ms": 0.27910000062547624
     },
     {
       "name": "degrade_effective",
-      "elapsed_ms": 0.011699998140102252
+      "elapsed_ms": 0.01179999890155159
     },
     {
       "name": "redis_restart",
-      "elapsed_ms": 0.7057000002532732
+      "elapsed_ms": 0.5927999991399702
     }
   ],
   "result": "PASS"

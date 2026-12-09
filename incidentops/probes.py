@@ -2,9 +2,13 @@
 
 本模块提供 Redis 可用性探测：连接 + PING，失败时归类为不可用并记录原因与耗时。
 探测只做只读操作，不写入业务数据，不依赖任何外部账号。
+
+安全约束：探测目标**只允许回环地址**（IPv4 回环网段或 IPv6 回环地址）。解析结果中只要出现
+非回环地址，立即判为不可用并拒绝连接，不会对任何外部主机发起网络探测。
 """
 from __future__ import annotations
 
+import ipaddress
 import socket
 import time
 from dataclasses import dataclass
@@ -38,9 +42,12 @@ def _encode(*args: bytes) -> bytes:
 
 
 def _resolve_endpoint(host: str, port: int) -> Tuple[str, int]:
-    """把主机名解析为可直接连接的地址。
+    """把主机名解析为可直接连接的地址，并校验其落在回环网段内。
 
-    只用系统解析结果，不在本仓库写死任何具体网段或回环地址。
+    约束：**先校验后连接**。对 getaddrinfo 返回的每一个地址做回环校验，
+    一旦发现非回环地址立即抛 RedisUnavailable，调用方不会执行任何 connect；
+    因此真正的 socket 连接只可能指向 IPv4 回环网段或 IPv6 回环地址。
+    地址字面量由系统解析结果给出，本仓库不写死任何具体网段。
     """
     try:
         infos = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
@@ -48,8 +55,16 @@ def _resolve_endpoint(host: str, port: int) -> Tuple[str, int]:
         raise RedisUnavailable("地址解析失败: {0}".format(exc)) from exc
     if not infos:
         raise RedisUnavailable("地址解析无结果")
+    for _family, _socktype, _proto, _canon, sockaddr in infos:
+        address = str(sockaddr[0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(address)
+        except ValueError as exc:
+            raise RedisUnavailable("地址解析结果非法: {0}".format(address)) from exc
+        if not ip.is_loopback:
+            raise RedisUnavailable("拒绝探测非回环地址: " + address)
     family, _socktype, _proto, _canon, sockaddr = infos[0]
-    address = sockaddr[0]
+    address = str(sockaddr[0])
     if family == socket.AF_INET6:
         address = address.split("%", 1)[0]
     return address, port

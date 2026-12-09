@@ -57,7 +57,7 @@ python -m playwright install chromium
 python -m pytest tests -q
 ```
 
-预期输出：`52 passed`，退出码 0。
+预期输出：`58 passed`，退出码 0。
 
 ### 2. 跑 Redis 不可用场景的本地演练（AC4）
 
@@ -76,14 +76,33 @@ python scripts/build_ac_states.py --out docs/checks/ac-states.log
 
 预期输出：23 个状态项全部 PASS，退出码 0。
 
-### 4. 渲染交付文档
+### 4. 仓库自检（扫描根必须是绝对路径且为仓库顶层）
+
+```bash
+python scripts/verify_repo.py --root <仓库顶层绝对路径>
+```
+
+预期输出（退出码 0）：
+
+```
+扫描根: <绝对路径>
+文件数: N
+仓库顶层校验: OK
+风险项: 无
+```
+
+`--root` 给相对路径（如 `.`）会直接打印「--root 必须是绝对路径」并退出码 2；
+指向仓库内某个没有仓库标记（`.git` 或 `.gitignore`）的子目录（例如摆一个"干净"子目录来绕过扫描）同样退出码 2。
+两条约束都有对应的测试用例。
+
+### 5. 渲染交付文档
 
 ```bash
 python -m incidentops.cli render --out docs/runbooks/incident-response-plan.md
 python scripts/render_docs.py
 ```
 
-### 5. 生成 PNG 汇总图（需要 playwright）
+### 6. 生成 PNG 汇总图（需要 playwright）
 
 ```bash
 python scripts/render_checks.py --out-dir docs/checks
@@ -92,7 +111,7 @@ python scripts/render_checks.py --out-dir docs/checks
 产物：`docs/checks/redis-drill-summary.png`、`docs/checks/ac-states-summary.png`、
 `docs/checks/degradation-matrix.png`。图片内容全部来自实际运行结果。
 
-### 6. 降级判定命令行
+### 7. 降级判定命令行
 
 ```bash
 python -m incidentops.cli degrade --dependency redis --unavailable
@@ -129,6 +148,15 @@ python -m incidentops.cli scenarios
 | 网关 / 主机探针 | 未接入，场景 S1 的判定标准以告警名称描述 | 接入监控告警回调 |
 
 所有降级开关都是环境变量驱动的配置项，配置文件与密钥只从环境变量读取。
+
+## 已知边界与安全约束
+
+- **探针只连回环地址**：`incidentops.probes._resolve_endpoint` 对系统解析返回的每一个地址做
+  `ipaddress.ip_address(address).is_loopback` 校验，**先校验后连接**；只要出现非回环地址就抛
+  `RedisUnavailable('拒绝探测非回环地址: <地址>')`，不会调用 `socket.create_connection`。
+  因此本仓库的探测与演练**不会对任何外部主机发起连接**。
+- **扫描根强制绝对路径且必须是仓库顶层**：顶层认 `.git`（目录，或 worktree 下的文件）或仓库清单 `.gitignore`；单个临时子目录不具备这些标记，扫描器直接退出码 2，防止把扫描指向仓库内一个干净子目录而漏扫真实文件。
+- 演练桩绑定回环地址的随机空闲端口，关闭监听套接字来制造真实的不可用，不使用任何外部实例。
 
 ## 数据与保密
 

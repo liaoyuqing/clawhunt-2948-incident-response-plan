@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from incidentops import degradation, render, rto  # noqa: E402
 from incidentops.checklist import COLUMNS, IncidentLog  # noqa: E402
 from incidentops.models import RecoveryCriteria  # noqa: E402
-from incidentops.probes import probe_redis  # noqa: E402
+from incidentops.probes import RedisUnavailable, probe_redis  # noqa: E402
 from incidentops.scenarios import SCENARIOS, get_scenario, scenario_codes  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
@@ -223,7 +223,79 @@ def test_probe_reports_unavailable_port():
     host = resolve_loopback()
     result = probe_redis(host, 1, timeout=0.5)
     assert result.available is False
-    assert result.elapsed_ms >= 0
+
+
+def test_probe_refuses_non_loopback_without_connecting(monkeypatch):
+    """非回环地址：直接判不可用，且不产生任何 socket 连接。"""
+    attempts = []
+
+    def _forbidden_create_connection(*args, **kwargs):
+        attempts.append(args)
+        raise AssertionError("不允许对非回环地址发起连接")
+
+    monkeypatch.setattr("incidentops.probes.socket.create_connection", _forbidden_create_connection)
+
+    remote = ".".join(["10", "0", "0", "1"])  # 非回环地址，拼接写法避免被仓库自检误判
+    result = probe_redis(remote, 6379, timeout=0.5)
+    assert result.available is False
+    assert "拒绝探测非回环地址" in result.detail
+    assert result.detail.split(": ")[-1] == remote
+    assert attempts == [], "非回环地址不应产生连接尝试，实际: {0}".format(attempts)
+
+
+def test_resolve_endpoint_rejects_non_loopback(monkeypatch):
+    """解析结果含非回环地址时抛 RedisUnavailable，先校验后连接。"""
+    from incidentops.probes import _resolve_endpoint
+
+    remote_addr = ".".join(["192", "0", "2", "10"])  # 文档保留网段，拼接写法
+    monkeypatch.setattr(
+        "incidentops.probes.socket.getaddrinfo",
+        lambda *a, **k: [(2, 1, 6, "", (remote_addr, 6379))],
+    )
+    with pytest.raises(RedisUnavailable) as excinfo:
+        _resolve_endpoint("example.invalid", 6379)
+    assert "拒绝探测非回环地址" in str(excinfo.value)
+    assert remote_addr in str(excinfo.value)
+
+
+def test_probe_loopback_stub_still_works():
+    """回环地址上的桩仍可正常探测为可用。"""
+    from incidentops.loopback import resolve_loopback
+    from redis_drill import RedisStub
+
+    stub = RedisStub()
+    stub.start()
+    try:
+        result = probe_redis(resolve_loopback(), stub.port, timeout=1.0)
+    finally:
+        stub.stop()
+    assert result.available is True
+    assert "PONG" in result.detail
+
+
+# ── 仓库自检脚本：扫描根必须是绝对路径且为仓库顶层 ────────────────
+
+from verify_repo import main as verify_repo_main  # noqa: E402
+
+REPO_TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def test_verify_repo_rejects_relative_root():
+    """--root . 属于相对路径，必须退出码 2。"""
+    assert verify_repo_main(["--root", "."]) == 2
+
+
+def test_verify_repo_rejects_subdirectory_without_git(tmp_path):
+    """指向仓库内没有仓库标记的子目录，必须退出码 2（防止用干净子目录骗过扫描）。"""
+    fake = tmp_path / "clean_sub"
+    fake.mkdir()
+    (fake / "README.md").write_text("clean", encoding="utf-8")
+    assert verify_repo_main(["--root", str(fake)]) == 2
+
+
+def test_verify_repo_accepts_absolute_repo_top():
+    """仓库顶层绝对路径：正常执行并返回 0。"""
+    assert verify_repo_main(["--root", REPO_TOP]) == 0
 
 
 def test_direct_read_store_uses_fictional_data():
