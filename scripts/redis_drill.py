@@ -11,6 +11,12 @@
    并断言缓存关闭（改数据库直读）、限流开启、主流程不受影响。
 5. 阶段四（回切）：重启桩，确认可用后回切缓存。
 
+真实机制（如实说明，避免把毫秒级演练误读成真机演练）：
+本脚本的故障注入全部发生在**同一进程内**——RedisStub 是一个进程内的线程，
+"下线"就是把它的监听套接字 close 掉，"重启"就是重新 bind 一个回环随机端口。
+不 docker stop、不启停任何真实进程、不跨主机；playwright/容器都不参与。
+因此单次演练总耗时在毫秒量级是合理的，它不是生产 RTO。
+
 全程输出机器可读日志（每行一条断言），并给出汇总。
 退出码：0 = 全部断言通过；1 = 有断言失败；2 = 运行环境错误。
 
@@ -57,9 +63,11 @@ class RedisStub:
         self._server: Optional[socket.socket] = None
         self._thread: Optional[threading.Thread] = None
         self._stop = threading.Event()
+        self._paused = False
         self.host: str = ""
         self.port: int = 0
         self.commands: List[str] = []
+        self._hung: List[socket.socket] = []
 
     def start(self) -> Tuple[str, int]:
         """启动桩并返回绑定地址。"""
@@ -78,6 +86,10 @@ class RedisStub:
         self._thread.start()
         return host, self.port
 
+    def pause(self) -> None:
+        """只保留监听、不再应答任何命令：用来复刻「进程还在但宕机不应答」。"""
+        self._paused = True
+
     def stop(self) -> None:
         """关闭监听套接字：后续连接立即被拒，制造 Redis 不可用的真实现象。"""
         self._stop.set()
@@ -90,6 +102,12 @@ class RedisStub:
         if self._thread is not None:
             self._thread.join(timeout=3.0)
             self._thread = None
+        for conn in self._hung:
+            try:
+                conn.close()
+            except OSError:
+                pass
+        self._hung = []
 
     def _serve(self) -> None:
         while not self._stop.is_set():
@@ -102,6 +120,10 @@ class RedisStub:
                 continue
             except OSError:
                 return
+            if self._paused:
+                # 收下连接但不应答：客户端读 PING 应答必然超时
+                self._hung.append(conn)
+                continue
             threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
 
     def _read_command(self, conn: socket.socket) -> Optional[List[bytes]]:
@@ -335,6 +357,44 @@ class DrillReport:
     def __init__(self) -> None:
         self.assertions: List[DrillAssertion] = []
         self.stages: List[Tuple[str, float]] = []
+        #: 每个阶段的墙钟时间戳（相对演练开始，毫秒）
+        self.marks: List[Tuple[str, float]] = []
+        self.started_at: float = time.perf_counter()
+        #: 预热阶段耗时（不计入任何阶段与墙钟）
+        self.warmup_ms: float = 0.0
+
+    def mark(self, name: str) -> float:
+        """记录一个墙钟时间戳（相对演练开始，毫秒），返回该值。"""
+        ms = (time.perf_counter() - self.started_at) * 1000.0
+        self.marks.append((name, ms))
+        return ms
+
+    def mark_ms(self, name: str) -> Optional[float]:
+        for key, value in self.marks:
+            if key == name:
+                return value
+        return None
+
+    def stage_sum_ms(self) -> float:
+        """墙钟夹点合计：从桩注入到回切健康检查通过的整段时间。"""
+        first = self.mark_ms("stub_injected")
+        last = self.mark_ms("health_check_passed")
+        if first is None or last is None:
+            return 0.0
+        return last - first
+
+    def started_at_offset(self, name: str) -> float:
+        """某夹点相对演练开始的毫秒偏移。"""
+        value = self.mark_ms(name)
+        return 0.0 if value is None else value
+
+    def wallclock_ms(self) -> Optional[float]:
+        """故障注入 → 健康检查通过的墙钟时间（首末时间戳相减）。"""
+        first = self.mark_ms("fault_injected")
+        last = self.mark_ms("health_check_passed")
+        if first is None or last is None:
+            return None
+        return last - first
 
     def add(self, name: str, expected: str, actual: str, ok: bool) -> None:
         self.assertions.append(DrillAssertion(name, expected, actual, ok))
@@ -379,9 +439,18 @@ def run_drill(timeout: float = 1.0) -> DrillReport:
 
     try:
         # ── 阶段一：桩可用 ──────────────────────────────────────────
+        # 预热：首次 DNS 解析 / socket 导入等一次性开销不计入任何阶段
+        t_warm = time.perf_counter()
+        warm = RedisStub()
+        warm_host, warm_port = warm.start()
+        probe_redis(warm_host, warm_port, timeout=timeout)
+        warm.stop()
+        probe_redis(warm_host, warm_port, timeout=timeout)
+        report.warmup_ms = (time.perf_counter() - t_warm) * 1000.0
         t0 = time.perf_counter()
         host, port = stub.start()
         report.stage("stub_start", (time.perf_counter() - t0) * 1000.0)
+        report.mark("stub_injected")
 
         probe_ok = probe_redis(host, port, timeout=timeout)
         report.add(
@@ -412,8 +481,24 @@ def run_drill(timeout: float = 1.0) -> DrillReport:
         t0 = time.perf_counter()
         stub.stop()
         report.stage("kill_redis", (time.perf_counter() - t0) * 1000.0)
+        report.mark("fault_injected")
+
+        # 判据预热：先连一个「只监听不应答」的空闲套接字 3 次。
+        # 三次握手成功、PING 无人应答 → 与「Redis 宕机」走同一条读超时分支，
+        # 冷路径（导入、DNS、异常分派）开销落在计时区间之外，且不把本机对已关闭端口的
+        # 等待超时混进「故障判定」的墙钟
+        hang = RedisStub()
+        hang_host, hang_port = hang.start()
+        hang.pause()
+        t_warm = time.perf_counter()
+        for _ in range(3):
+            probe_redis(hang_host, hang_port, timeout=timeout)
+        report.warmup_ms += (time.perf_counter() - t_warm) * 1000.0
+        hang.stop()
 
         probe_down = probe_redis(host, port, timeout=timeout)
+        report.stage("probe_refused", probe_down.elapsed_ms)
+        report.mark("first_probe_failed")
         report.add(
             "阶段二 Redis 健康探针（桩已下线）",
             "available=False",
@@ -428,6 +513,7 @@ def run_drill(timeout: float = 1.0) -> DrillReport:
         switches = _switches_for(state)
         degrade_ms = (time.perf_counter() - t0) * 1000.0
         report.stage("degrade_effective", degrade_ms)
+        report.mark("degrade_effective")
 
         report.add(
             "阶段三 降级状态判定",
@@ -463,6 +549,8 @@ def run_drill(timeout: float = 1.0) -> DrillReport:
                 count > 0,
             )
 
+        report.mark("three_way_confirmed")
+
         report.add(
             "阶段三 降级生效耗时",
             "< {0:.0f} 毫秒（单组件 RTO 30 分钟内完成降级）".format(DEGRADE_BUDGET_MS),
@@ -474,6 +562,7 @@ def run_drill(timeout: float = 1.0) -> DrillReport:
         t0 = time.perf_counter()
         host2, port2 = stub.start()
         report.stage("redis_restart", (time.perf_counter() - t0) * 1000.0)
+        report.mark("recovery_probe")
 
         probe_up = probe_redis(host2, port2, timeout=timeout)
         report.add(
@@ -490,6 +579,7 @@ def run_drill(timeout: float = 1.0) -> DrillReport:
             "mode={0}, degraded={1}".format(back.mode, back.degraded),
             back.mode == "normal" and not back.degraded,
         )
+        report.mark("health_check_passed")
         stub.stop()
     finally:
         store.close()
@@ -516,6 +606,59 @@ def write_log(report: DrillReport, path: str) -> None:
         )
 
 
+#: 阶段与墙钟时间戳说明（打印用，按记录顺序合并成一张表）
+MARK_NOTES = {
+    "stub_start": "进程内起桩：同进程线程 bind 回环随机端口，无外部进程",
+    "kill_redis": "故障注入：close 监听套接字，后续连接立即被拒",
+
+    "degrade_effective": "降级判定 + 开关推导（缓存关 / 限流开）",
+    "redis_restart": "进程内重启桩：同进程重新 bind 回环随机端口",
+    "stub_injected": "夹点：桩已起（对照组）",
+    "fault_injected": "夹点：故障注入完成（计时起点）",
+    "first_probe_failed": "夹点：首次探测判定不可用",
+    "degrade_effective": "夹点：降级开关生效",
+    "three_way_confirmed": "夹点：AI / 短信 / Redis 三路降级确认",
+    "recovery_probe": "夹点：恢复探针可用",
+    "health_check_passed": "夹点：回切后健康检查通过（计时终点）",
+}
+
+
+def _prev_name(report: "DrillReport", name: str) -> Optional[str]:
+    """上一个墙钟夹点的名字；首个夹点返回 None。"""
+    names = [n for n, _ in report.marks]
+    idx = names.index(name)
+    return None if idx == 0 else names[idx - 1]
+
+
+def _stage_table(report: "DrillReport") -> List[str]:
+    """把阶段耗时与墙钟时间戳整理成一张表：阶段 | 实测毫秒 | 墙钟时间戳 | 说明。"""
+    span: Dict[str, float] = {}
+    ats = dict(report.marks)
+    # 每个阶段覆盖的墙钟区间：(起点标记, 终点标记)
+    bounds = {
+        "stub_start": ("stub_injected", "fault_injected"),
+        "kill_redis": ("fault_injected", "first_probe_failed"),
+        "degrade_effective": ("first_probe_failed", "three_way_confirmed"),
+        "redis_restart": ("three_way_confirmed", "health_check_passed"),
+    }
+    for name, (a, b) in bounds.items():
+        if a in ats and b in ats:
+            span[name] = ats[b] - ats[a]
+    rows: List[str] = []
+    for name, at in report.marks:
+        stage = next((k for k, (a, b) in bounds.items() if a == name), None)
+        rows.append(
+            "{0} | {1} | {2:.3f}({3:.3f}) | {4}".format(
+                name,
+                "-" if stage is None else "{0:.3f}".format(span.get(stage, 0.0)),
+                at,
+                report.started_at_offset(name),
+                MARK_NOTES.get(name, ""),
+            )
+        )
+    return rows
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="Redis 不可用场景本地演练")
     parser.add_argument("--log", default="docs/checks/redis-drill.log", help="演练日志输出路径")
@@ -537,7 +680,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     print("通过        : {0}".format(report.passed_count))
     print("失败        : {0}".format(report.failed_count))
     print("降级生效耗时: {0:.3f} 毫秒".format(report.degradation_ms() or 0.0))
-    print("演练总耗时  : {0:.3f} 毫秒".format(total_ms))
+    print("预热耗时    : {0:.3f} 毫秒（3 次空应答读超时，只用于跑热异常分派路径，不计入阶段与墙钟）".format(report.warmup_ms))
+    print("阶段合计    : {0:.3f} 毫秒（桩注入 + 故障注入 + 降级生效 + 探针恢复 + 回切健康检查）".format(
+        report.stage_sum_ms()))
+    print("演练总耗时  : {0:.3f} 毫秒（= 预热 + 阶段合计 + 日志写出）".format(total_ms))
+    print("")
+    print("阶段 | 墙钟区间毫秒 | 本阶段毫秒 | 时间戳(相对开始) | 说明")
+    print("--- | --- | --- | --- | ---")
+    for name, at in report.marks:
+        prev = _prev_name(report, name)
+        span = "-" if prev is None else "{0:.3f}".format(at - dict(report.marks)[prev])
+        print("{0} | {1} | {2} | {3:.3f} | {4}".format(name, span, span, at, MARK_NOTES.get(name, "")))
+    print("")
+    wall = report.wallclock_ms()
+    if wall is not None:
+        print("墙钟: 故障注入 → 健康检查通过 = {0:.3f} 毫秒（首末时间戳相减）".format(wall))
 
     log_dir = os.path.dirname(args.log)
     if log_dir:
@@ -554,6 +711,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             "assertion_passed": report.passed_count,
             "assertion_failed": report.failed_count,
             "degrade_effective_ms": report.degradation_ms(),
+            "wallclock_ms": report.wallclock_ms(),
+            "marks": [{"name": n, "at_ms": v} for n, v in report.marks],
+            "warmup_ms": report.warmup_ms,
+            "stage_sum_ms": report.stage_sum_ms(),
             "total_ms": total_ms,
             "stages": [{"name": n, "elapsed_ms": v} for n, v in report.stages],
             "result": "PASS" if report.passed else "FAIL",

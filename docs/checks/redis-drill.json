@@ -77,7 +77,7 @@
     {
       "assertion": "阶段三 降级生效耗时",
       "expected": "< 30000 毫秒（单组件 RTO 30 分钟内完成降级）",
-      "actual": "0.010 毫秒",
+      "actual": "0.016 毫秒",
       "result": "PASS"
     },
     {
@@ -96,24 +96,61 @@
   "assertion_total": 15,
   "assertion_passed": 15,
   "assertion_failed": 0,
-  "degrade_effective_ms": 0.009899998985929415,
-  "total_ms": 1059.8357999988366,
-  "stages": [
+  "degrade_effective_ms": 0.015899997379165143,
+  "wallclock_ms": 4035.59359999781,
+  "marks": [
     {
-      "name": "stub_start",
-      "elapsed_ms": 1.77590000021155
+      "name": "stub_injected",
+      "at_ms": 1048.5870000047726
     },
     {
-      "name": "kill_redis",
-      "elapsed_ms": 0.17909999951370992
+      "name": "fault_injected",
+      "at_ms": 1050.3908000027877
+    },
+    {
+      "name": "first_probe_failed",
+      "at_ms": 5070.234000006167
     },
     {
       "name": "degrade_effective",
-      "elapsed_ms": 0.009899998985929415
+      "at_ms": 5070.264400004817
+    },
+    {
+      "name": "three_way_confirmed",
+      "at_ms": 5070.939000004728
+    },
+    {
+      "name": "recovery_probe",
+      "at_ms": 5071.624700001848
+    },
+    {
+      "name": "health_check_passed",
+      "at_ms": 5085.984400000598
+    }
+  ],
+  "warmup_ms": 4037.884999997914,
+  "stage_sum_ms": 4037.3973999958253,
+  "total_ms": 5086.468300003617,
+  "stages": [
+    {
+      "name": "stub_start",
+      "elapsed_ms": 0.7537999990745448
+    },
+    {
+      "name": "kill_redis",
+      "elapsed_ms": 0.19719999545486644
+    },
+    {
+      "name": "probe_refused",
+      "elapsed_ms": 1007.4591000011424
+    },
+    {
+      "name": "degrade_effective",
+      "elapsed_ms": 0.015899997379165143
     },
     {
       "name": "redis_restart",
-      "elapsed_ms": 1.4929000026313588
+      "elapsed_ms": 0.6682000021100976
     }
   ],
   "result": "PASS"

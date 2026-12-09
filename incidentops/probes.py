@@ -84,29 +84,45 @@ def probe_redis(
     """
     started = time.perf_counter()
     target = "{0}:{1}/{2}".format(host, port, db)
+    # 连接前完成回环校验：校验失败直接返回不可用，不消耗连接超时
     try:
         address, resolved_port = _resolve_endpoint(host, port)
-        with socket.create_connection((address, resolved_port), timeout=timeout) as sock:
-            sock.settimeout(timeout)
-            if auth_code:
-                sock.sendall(_encode(b"AUTH", auth_code.encode("utf-8")))
-                auth_reply = sock.recv(256)
-                if not auth_reply.startswith(b"+OK"):
-                    raise RedisUnavailable("认证失败")
-            sock.sendall(_encode(b"PING"))
-            reply = sock.recv(256)
-            if not reply.startswith(b"+PONG"):
-                raise RedisUnavailable("PING 应答异常")
     except RedisUnavailable as exc:
         elapsed = (time.perf_counter() - started) * 1000.0
         return ProbeResult(target=target, available=False, elapsed_ms=elapsed, detail=str(exc))
+    try:
+        result = _roundtrip(address, resolved_port, timeout, auth_code)
+    except RedisUnavailable as exc:
+        result = (False, str(exc))
     except OSError as exc:
-        elapsed = (time.perf_counter() - started) * 1000.0
-        return ProbeResult(
-            target=target,
-            available=False,
-            elapsed_ms=elapsed,
-            detail=exc.__class__.__name__ + ": " + str(exc),
-        )
+        result = (False, exc.__class__.__name__ + ": " + str(exc))
     elapsed = (time.perf_counter() - started) * 1000.0
-    return ProbeResult(target=target, available=True, elapsed_ms=elapsed, detail="PING 返回 PONG")
+    available, detail = result
+    if available:
+        return ProbeResult(target=target, available=True, elapsed_ms=elapsed, detail="PING 返回 PONG")
+    return ProbeResult(target=target, available=False, elapsed_ms=elapsed, detail=detail)
+
+
+
+def _roundtrip(address: str, port: int, timeout: float, auth_code: Optional[str]) -> Tuple[bool, str]:
+    """建立一次连接并完成 AUTH/PING 往返。
+
+    - 任何连接或协议异常都以 (False, 原因) 返回，并当场关闭套接字；
+    - 超时值按「连接 + 收尾」整体预算计算，单次探测不会因二次等待而翻倍。
+    """
+    budget = max(timeout, 0.05)
+    deadline = time.perf_counter() + budget
+    with socket.create_connection((address, port), timeout=budget) as sock:
+        # 每次收发的超时取剩余预算，整体不超过 timeout，避免「连接 + 读」各等一份
+        sock.settimeout(max(deadline - time.perf_counter(), 0.001))
+        if auth_code:
+            sock.sendall(_encode(b"AUTH", auth_code.encode("utf-8")))
+            sock.settimeout(max(deadline - time.perf_counter(), 0.001))
+            if not sock.recv(256).startswith(b"+OK"):
+                return False, "认证失败"
+        sock.sendall(_encode(b"PING"))
+        sock.settimeout(max(deadline - time.perf_counter(), 0.001))
+        reply = sock.recv(256)
+        if not reply.startswith(b"+PONG"):
+            return False, "PING 应答异常"
+    return True, "PING 返回 PONG"

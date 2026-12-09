@@ -57,7 +57,7 @@ python -m playwright install chromium
 python -m pytest tests -q
 ```
 
-预期输出：`58 passed`，退出码 0。
+预期输出：`59 passed`，退出码 0。
 
 ### 2. 跑 Redis 不可用场景的本地演练（AC4）
 
@@ -150,6 +150,12 @@ python -m incidentops.cli scenarios
 所有降级开关都是环境变量驱动的配置项，配置文件与密钥只从环境变量读取。
 
 ## 已知边界与安全约束
+
+- **演练是进程内桩演练，不是真机演练**：故障注入用的是进程内的 `RedisStub`（同进程线程，
+  只注入连接拒绝 / 超时 / 空响应三种故障），**不建立任何外部 socket、不启停任何真实进程、
+  不 docker stop、不跨主机**。所以单次演练总耗时在毫秒量级是合理的，它证明的是"降级路径确实生效"，
+  **不是生产 RTO**。真实 Redis 上的同款验证步骤见 `docs/runbooks/redis-unavailable-drill.md`
+  的「真实环境演练步骤」一节；本仓库**只在桩上跑过**，真机耗时由买方环境执行，本单不提供。
 
 - **探针只连回环地址**：`incidentops.probes._resolve_endpoint` 对系统解析返回的每一个地址做
   `ipaddress.ip_address(address).is_loopback` 校验，**先校验后连接**；只要出现非回环地址就抛

@@ -192,6 +192,17 @@ def test_drill_degradation_is_effective_and_measured():
     assert degrade_ms < 30000.0, "降级耗时超出单组件 30 分钟时限"
 
 
+def test_drill_reports_wallclock_not_rto():
+    """演练给出墙钟区间（故障注入 → 健康检查通过），且明显小于整站 RTO 目标。"""
+    report = run_drill()
+    wall = report.wallclock_ms()
+    assert wall is not None and wall > 0
+    assert wall < rto.RTO_SITE_MINUTES * 60 * 1000
+    # 降级生效耗时是开关切换的耗时，与墙钟是两个量
+    assert report.degradation_ms() is not None
+    assert report.degradation_ms() < wall
+
+
 def test_drill_closes_cache_and_enables_rate_limit():
     report = run_drill()
     names = {a.name: a for a in report.assertions}
